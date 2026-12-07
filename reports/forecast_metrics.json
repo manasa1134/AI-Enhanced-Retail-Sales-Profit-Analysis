@@ -1,0 +1,19 @@
+{
+  "model": "RandomForestRegressor",
+  "target": "Monthly Sales",
+  "rows_in_original_dataset": 8399,
+  "monthly_periods": 48,
+  "training_months": 39,
+  "testing_months": 6,
+  "test_start": "2012-07-01",
+  "test_end": "2012-12-01",
+  "MAE": 29597.64583934761,
+  "RMSE": 40353.41981241245,
+  "R2": 0.11617962967220108,
+  "note": "Chronological holdout on the final 6 monthly observations; dataset covers 2009-2012. Educational baseline only.",
+  "next_3_month_forecast": [
+    {"month": "2013-01-01", "predicted_sales": 291285.78},
+    {"month": "2013-02-01", "predicted_sales": 321724.28},
+    {"month": "2013-03-01", "predicted_sales": 284160.39}
+  ]
+}
