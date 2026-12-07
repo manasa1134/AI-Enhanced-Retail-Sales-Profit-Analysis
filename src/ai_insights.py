@@ -1,7 +1,11 @@
 """Gemini-powered business commentary based on aggregated retail metrics."""
 import json
+import os
 import pandas as pd
 from google import genai
+
+# Override without code changes by setting GEMINI_MODEL (env var or Streamlit secret).
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 def _summarize(df: pd.DataFrame) -> dict:
@@ -46,7 +50,8 @@ def generate_ai_business_insights(df: pd.DataFrame, api_key: str) -> str:
         "pretend a recommendation has been tested. If evidence is insufficient, say so.\n\n"
         "Aggregated dataset metrics:\n" + json.dumps(metrics, ensure_ascii=False, default=str)
     )
-    response = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    model_name = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
+    response = client.models.generate_content(model=model_name, contents=prompt)
     result = (response.text or "").strip()
     if not result:
         raise RuntimeError("Gemini returned an empty response.")
