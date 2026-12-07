@@ -2,7 +2,7 @@ from pathlib import Path
 import pandas as pd
 
 def load_data(path: str | Path) -> pd.DataFrame:
-    df = pd.read_excel(path, sheet_name=0)
+    df = pd.read_excel(path, sheet_name="Cleaned_Data")
     df.columns = [str(c).strip() for c in df.columns]
     df["Order Date"] = pd.to_datetime(df["Order Date"], errors="coerce")
     df["Ship Date"] = pd.to_datetime(df["Ship Date"], errors="coerce")
