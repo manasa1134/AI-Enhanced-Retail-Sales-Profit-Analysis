@@ -1,46 +1,34 @@
+from pathlib import Path
 import pandas as pd
 
+def load_data(path: str | Path) -> pd.DataFrame:
+    df = pd.read_excel(path, sheet_name=0)
+    df.columns = [str(c).strip() for c in df.columns]
+    df["Order Date"] = pd.to_datetime(df["Order Date"], errors="coerce")
+    df["Ship Date"] = pd.to_datetime(df["Ship Date"], errors="coerce")
+    for col in ["Sales", "Profit", "Discount", "Shipping Cost", "Order Quantity"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df.drop_duplicates().dropna(subset=["Order Date", "Sales", "Profit"])
 
-def load_data(path="data/retail_sales.csv"):
-    """Load the project dataset from a local CSV path."""
-    return pd.read_csv(path, parse_dates=["Order Date", "Ship Date"])
+def filter_data(df, regions, categories, start, end):
+    out = df[df["Region"].isin(regions) & df["Product Category"].isin(categories)].copy()
+    return out[(out["Order Date"].dt.date >= start) & (out["Order Date"].dt.date <= end)]
 
-
-def generate_business_insights(df):
-    """Return simple, explainable business observations calculated from the data."""
-    required = [
-        "Sales", "Profit", "Region", "Product Category",
-        "Product Name", "Customer Segment", "Order Date"
-    ]
-    missing = [column for column in required if column not in df.columns]
-    if missing:
-        raise ValueError(f"Missing required columns: {missing}")
-
-    rows = []
-    region = df.groupby("Region", dropna=False)["Sales"].sum().sort_values(ascending=False)
-    category = df.groupby("Product Category", dropna=False)["Profit"].sum().sort_values(ascending=False)
-    product = df.groupby("Product Name", dropna=False)["Sales"].sum().sort_values(ascending=False)
-    segment = df.groupby("Customer Segment", dropna=False)["Profit"].sum().sort_values(ascending=False)
-
-    rows.append(f"Highest-sales region: {region.index[0]} (sales {region.iloc[0]:,.2f}).")
-    rows.append(f"Most-profitable category: {category.index[0]} (profit {category.iloc[0]:,.2f}).")
-    rows.append(f"Top product by revenue: {product.index[0]} (sales {product.iloc[0]:,.2f}).")
-    rows.append(f"Highest-profit customer segment: {segment.index[0]} (profit {segment.iloc[0]:,.2f}).")
-
-    dates = pd.to_datetime(df["Order Date"], errors="coerce")
-    monthly = df.assign(_order_date=dates).dropna(subset=["_order_date"])
-    monthly = monthly.groupby(monthly["_order_date"].dt.to_period("M"))["Sales"].sum().sort_index()
+def build_insights(df):
+    insights = []
+    region = df.groupby("Region")["Sales"].sum()
+    category = df.groupby("Product Category")["Profit"].sum()
+    product = df.groupby("Product Name")["Sales"].sum()
+    segment = df.groupby("Customer Segment")["Profit"].sum()
+    if not region.empty: insights.append("{} is the highest-sales region (sales: {:,.2f}).".format(region.idxmax(), region.max()))
+    if not category.empty: insights.append("{} is the most profitable category (profit: {:,.2f}).".format(category.idxmax(), category.max()))
+    if not product.empty: insights.append("Top revenue product: {} (sales: {:,.2f}).".format(product.idxmax(), product.max()))
+    if not segment.empty: insights.append("{} contributes the highest segment profit ({:,.2f}).".format(segment.idxmax(), segment.max()))
+    monthly = df.assign(Month=df["Order Date"].dt.to_period("M").dt.to_timestamp()).groupby("Month")["Sales"].sum().sort_index()
     if len(monthly) >= 2:
-        change = monthly.iloc[-1] - monthly.iloc[-2]
-        direction = "increased" if change >= 0 else "decreased"
-        rows.append(
-            f"Latest month sales {direction} by {abs(change):,.2f} "
-            "compared with the previous month."
-        )
-
-    loss = df.loc[df["Profit"] < 0, "Sales"].sum()
-    rows.append(
-        f"Sales associated with loss-making rows: {loss:,.2f}; "
-        "review discounts, shipping costs and product mix."
-    )
-    return rows
+        delta = monthly.iloc[-1] - monthly.iloc[-2]
+        direction = "increased" if delta >= 0 else "decreased"
+        insights.append("Sales {} by {:,.2f} in the latest month versus the previous month.".format(direction, abs(delta)))
+    loss_sales = df.loc[df["Profit"] < 0, "Sales"].sum()
+    insights.append("Sales on loss-making rows total {:,.2f}; review discounting, costs and product mix.".format(loss_sales))
+    return insights
