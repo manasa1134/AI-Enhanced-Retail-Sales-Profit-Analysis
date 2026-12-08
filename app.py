@@ -237,6 +237,10 @@ SUGGESTIONS = [
     "Which sub-categories are losing money?",
     "How did sales change year over year?",
     "Which ship mode earns the most profit?",
+    "Top 5 products by profit",
+    "Which customer segment buys the most?",
+    "Compare sales in 2011 and 2012 by category",
+    "Does a higher discount reduce profit?",
 ]
 st.caption("Answers use the filters selected right now; earlier answers may refer to different filters.")
 st.session_state.setdefault("chat_messages", [])
@@ -250,46 +254,49 @@ def clear_chat():
     st.session_state["chat_messages"] = []
 
 
-chat_box = st.container()
-with chat_box:
-    cols = st.columns(len(SUGGESTIONS))
-    for col, text in zip(cols, SUGGESTIONS):
+# --- Ask box: type ANY question about the data ---
+with st.form("chat_form", clear_on_submit=True):
+    typed = st.text_input(
+        "Type your own question",
+        key="chat_text",
+        placeholder="e.g. Which province has the lowest profit? Compare West and Ontario sales by year...",
+    )
+    submitted = st.form_submit_button("Ask AI analyst", type="primary")
+
+st.caption("Or click an example:")
+for row in (SUGGESTIONS[:4], SUGGESTIONS[4:]):
+    for col, text in zip(st.columns(4), row):
         col.button(text, key="sugg_" + text, on_click=queue_question, args=(text,), use_container_width=True)
 
-    for message in st.session_state["chat_messages"]:
+question = (typed.strip() if submitted and typed else "") or st.session_state.pop("pending_question", None)
+
+if question:
+    history = list(st.session_state["chat_messages"])
+    api_key = get_api_key()
+    if not api_key:
+        answer = "Gemini is not configured yet. Add GEMINI_API_KEY in Streamlit Cloud → App settings → Secrets."
+        note = None
+    else:
+        with st.spinner("Analysing the data..."):
+            try:
+                answer, note = ask_data_analyst(data, api_key, history, question)
+            except Exception as exc:
+                answer = (
+                    "The AI analyst could not answer. Check the Gemini API key, model access "
+                    "and network connection. Details: " + str(exc)
+                )
+                note = None
+    if note:
+        answer = answer + "\n\n> ⚠️ " + note
+    st.session_state["chat_messages"].append({"role": "user", "content": question})
+    st.session_state["chat_messages"].append({"role": "assistant", "content": answer})
+
+# Newest question first, so the latest answer is right below the ask box.
+messages = st.session_state["chat_messages"]
+for i in range(len(messages) - 2, -1, -2):
+    for message in messages[i:i + 2]:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-    typed = st.chat_input("Ask about sales, profit, regions, products, discounts...")
-    question = typed or st.session_state.pop("pending_question", None)
-
-    if question:
-        history = list(st.session_state["chat_messages"])
-        st.session_state["chat_messages"].append({"role": "user", "content": question})
-        with st.chat_message("user"):
-            st.markdown(question)
-        with st.chat_message("assistant"):
-            api_key = get_api_key()
-            if not api_key:
-                answer = (
-                    "Gemini is not configured yet. Add GEMINI_API_KEY in "
-                    "Streamlit Cloud → App settings → Secrets."
-                )
-                st.info(answer)
-            else:
-                with st.spinner("Analysing the data..."):
-                    try:
-                        answer, note = ask_data_analyst(data, api_key, history, question)
-                        st.markdown(answer)
-                        if note:
-                            st.caption("⚠️ " + note)
-                    except Exception as exc:
-                        answer = (
-                            "The AI analyst could not answer. Check the Gemini API key, model access "
-                            "and network connection. Details: " + str(exc)
-                        )
-                        st.error(answer)
-        st.session_state["chat_messages"].append({"role": "assistant", "content": answer})
-
-    if st.session_state["chat_messages"]:
-        st.button("Clear chat", on_click=clear_chat)
+if messages:
+    st.button("Clear chat", on_click=clear_chat)
