@@ -4,7 +4,9 @@ import os
 import streamlit as st
 import streamlit.components.v1 as components
 
-from src.analysis import apply_filters, build_insights, date_preset_range, load_data
+from src.analysis import apply_filters, build_insights, date_preset_range, load_data, load_data_with_quality
+from src.advanced_analytics import (discount_profit_analysis, monthly_growth_analysis, customer_analysis, product_profitability, build_excel_report, build_pdf_report)
+import plotly.express as px
 from src.ai_insights import generate_ai_business_insights
 from src.ai_chat import ask_data_analyst
 from src.forecast import forecast_next_months
@@ -30,7 +32,7 @@ def get_api_key():
     return key
 
 
-df = load_data(Path(__file__).parent / "data" / "retail_sales.xlsx")
+df, data_quality = load_data_with_quality(Path(__file__).parent / "data" / "retail_sales.xlsx")
 
 FILTER_KEYS = [
     "f_preset", "f_dates", "f_regions", "f_categories", "f_subcats", "f_segments",
@@ -187,6 +189,187 @@ if st.button("Generate forecast"):
             st.dataframe(forecast, use_container_width=True, hide_index=True)
     except ValueError as exc:
         st.warning(str(exc))
+
+
+# ---------------- Advanced Analytics Studio ----------------
+st.markdown("""
+<style>
+.block-container {max-width: 1480px; padding-top: 1.35rem; padding-bottom: 3rem;}
+[data-testid="stMetric"] {background: linear-gradient(145deg,#ffffff,#f4f7ff); border: 1px solid #e4e9f4; padding: 14px 16px; border-radius: 15px; box-shadow: 0 4px 16px rgba(25,45,90,.055);}
+[data-testid="stTabs"] button {font-weight: 650; padding-top: 10px; padding-bottom: 10px;}
+div[data-testid="stExpander"] {border: 1px solid #e4e9f4; border-radius: 15px; overflow: hidden;}
+div[data-testid="stDownloadButton"] button {border-radius: 10px; font-weight: 650;}
+</style>
+""", unsafe_allow_html=True)
+
+st.divider()
+st.markdown(
+    ui.section_header_html(
+        "✨", "Advanced Analytics Studio",
+        "Explore discount performance, growth, customer behaviour, product profitability and downloadable reports."
+    ),
+    unsafe_allow_html=True,
+)
+
+discount_df = discount_profit_analysis(data)
+growth_df = monthly_growth_analysis(data)
+customer_df, customer_mix, customer_summary = customer_analysis(data)
+product_df = product_profitability(data)
+
+tab_discount, tab_growth, tab_customer, tab_product, tab_quality, tab_reports = st.tabs([
+    "🏷️ Discount & Profit",
+    "📈 Growth Analysis",
+    "👥 Customer Analytics",
+    "🏆 Product Profitability",
+    "🧹 Data Quality",
+    "📥 Reports",
+])
+
+with tab_discount:
+    st.subheader("Discount impact on profitability")
+    st.caption("Compare sales, profit and profit margin across discount bands. This shows association, not proof that discounts caused a change.")
+    left, right = st.columns([1.55, 1])
+    with left:
+        chart = px.bar(
+            discount_df, x="Discount Band", y=["Sales", "Profit"], barmode="group",
+            title="Sales vs profit by discount band",
+            color_discrete_sequence=["#4f46e5", "#10b981"],
+        )
+        chart.update_layout(template="plotly_white", legend_title_text="", margin=dict(l=10,r=10,t=55,b=10))
+        st.plotly_chart(chart, use_container_width=True)
+    with right:
+        margin_chart = px.line(
+            discount_df, x="Discount Band", y="Profit Margin %",
+            markers=True, title="Profit margin by discount band",
+            color_discrete_sequence=["#f59e0b"],
+        )
+        margin_chart.update_layout(template="plotly_white", margin=dict(l=10,r=10,t=55,b=10))
+        st.plotly_chart(margin_chart, use_container_width=True)
+    st.dataframe(discount_df, use_container_width=True, hide_index=True)
+
+with tab_growth:
+    st.subheader("Month-over-month sales and profit growth")
+    st.caption("Growth compares each month with the immediately previous month in the currently filtered data.")
+    valid_growth = growth_df.dropna(subset=["Sales Growth %"])
+    if not valid_growth.empty:
+        latest = valid_growth.iloc[-1]
+        c1, c2 = st.columns(2)
+        c1.metric("Latest monthly sales growth", f"{latest['Sales Growth %']:.1f}%")
+        c2.metric("Latest monthly profit growth", f"{latest['Profit Growth %']:.1f}%" if pd.notna(latest["Profit Growth %"]) else "N/A")
+    growth_chart = px.line(
+        growth_df, x="Month", y=["Sales", "Profit"], markers=True,
+        title="Monthly sales and profit trend",
+        color_discrete_sequence=["#4f46e5", "#10b981"],
+    )
+    growth_chart.update_layout(template="plotly_white", legend_title_text="", margin=dict(l=10,r=10,t=55,b=10))
+    st.plotly_chart(growth_chart, use_container_width=True)
+    growth_table = growth_df.copy()
+    growth_table["Month"] = growth_table["Month"].dt.strftime("%b %Y")
+    st.dataframe(growth_table, use_container_width=True, hide_index=True)
+
+with tab_customer:
+    st.subheader("Customer purchase behaviour")
+    if customer_df.empty:
+        st.info("Customer Name is not available in this workbook, so customer-level analysis cannot be shown.")
+    else:
+        a, b, c, d = st.columns(4)
+        a.metric("Unique customers", f"{customer_summary['customers']:,}")
+        b.metric("Repeat customers", f"{customer_summary['repeat_customers']:,}")
+        c.metric("Repeat customer rate", f"{customer_summary['repeat_rate']:.1f}%")
+        d.metric("Repeat-customer sales", f"{customer_summary['repeat_customer_sales']:,.0f}")
+        mix_col, top_col = st.columns([1, 1.5])
+        with mix_col:
+            mix_chart = px.pie(
+                customer_mix, names="Customer Type", values="Customers",
+                hole=0.62, title="Repeat vs one-time customers",
+                color_discrete_sequence=["#4f46e5", "#14b8a6"],
+            )
+            mix_chart.update_layout(template="plotly_white", margin=dict(l=5,r=5,t=55,b=5))
+            st.plotly_chart(mix_chart, use_container_width=True)
+        with top_col:
+            top_customers = customer_df.head(10).sort_values("Sales")
+            customer_chart = px.bar(
+                top_customers, x="Sales", y="Customer Name", orientation="h",
+                title="Top 10 customers by sales",
+                color="Profit", color_continuous_scale="Teal",
+            )
+            customer_chart.update_layout(template="plotly_white", margin=dict(l=5,r=5,t=55,b=5))
+            st.plotly_chart(customer_chart, use_container_width=True)
+        st.caption("Customer rankings are calculated locally from the selected records. Individual customer rows are not sent to Gemini.")
+        st.dataframe(customer_df.head(25), use_container_width=True, hide_index=True)
+
+with tab_product:
+    st.subheader("Product profitability ranking")
+    positive, negative = st.columns(2)
+    with positive:
+        st.markdown("**Top 10 products by profit**")
+        best = product_df.head(10).sort_values("Profit")
+        best_chart = px.bar(
+            best, x="Profit", y="Product Name", orientation="h",
+            color="Profit", color_continuous_scale="Teal",
+        )
+        best_chart.update_layout(template="plotly_white", showlegend=False, coloraxis_showscale=False, margin=dict(l=5,r=5,t=15,b=5))
+        st.plotly_chart(best_chart, use_container_width=True)
+    with negative:
+        st.markdown("**10 lowest-profit products**")
+        worst = product_df.nsmallest(10, "Profit").sort_values("Profit", ascending=False)
+        worst_chart = px.bar(
+            worst, x="Profit", y="Product Name", orientation="h",
+            color="Profit", color_continuous_scale="Reds",
+        )
+        worst_chart.update_layout(template="plotly_white", showlegend=False, coloraxis_showscale=False, margin=dict(l=5,r=5,t=15,b=5))
+        st.plotly_chart(worst_chart, use_container_width=True)
+    st.dataframe(product_df.head(50), use_container_width=True, hide_index=True)
+
+with tab_quality:
+    st.subheader("Dataset cleaning and quality checks")
+    q1, q2, q3 = st.columns(3)
+    q1.metric("Rows before cleaning", f"{data_quality['Rows before cleaning']:,}")
+    q2.metric("Duplicate rows removed", f"{data_quality['Duplicate rows removed']:,}")
+    q3.metric("Rows after cleaning", f"{data_quality['Rows after cleaning']:,}")
+    q4, q5, q6 = st.columns(3)
+    q4.metric("Missing cells before cleaning", f"{data_quality['Missing cells before cleaning']:,}")
+    q5.metric("Rows removed for required-field issues", f"{data_quality['Rows removed for missing/invalid required fields']:,}")
+    q6.metric("Missing cells after cleaning", f"{data_quality['Missing cells after cleaning']:,}")
+    st.dataframe(
+        pd.DataFrame([{"Check": key, "Result": value} for key, value in data_quality.items()]),
+        use_container_width=True, hide_index=True,
+    )
+    st.caption("Quality statistics compare the workbook before and after the app's duplicate removal and required-field cleaning.")
+
+with tab_reports:
+    st.subheader("Download your filtered business report")
+    st.caption("Reports reflect the filters currently selected in the sidebar.")
+    report_summary = {
+        "Total Sales": float(data["Sales"].sum()),
+        "Total Profit": float(data["Profit"].sum()),
+        "Unique Orders": int(data["Order ID"].nunique()),
+    }
+    try:
+        excel_bytes = build_excel_report(data, report_summary, data_quality, discount_df, product_df, customer_df)
+        pdf_bytes = build_pdf_report(data, data_quality, discount_df, product_df, growth_df)
+        xcol, pcol = st.columns(2)
+        with xcol:
+            st.download_button(
+                "⬇️ Download Excel analysis",
+                data=excel_bytes,
+                file_name="retail_sales_filtered_analysis.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="download_excel_advanced",
+            )
+        with pcol:
+            st.download_button(
+                "⬇️ Download PDF business report",
+                data=pdf_bytes,
+                file_name="retail_sales_business_report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+                key="download_pdf_advanced",
+            )
+    except Exception as exc:
+        st.error("Report generation could not be completed: " + str(exc))
+
 
 with st.expander("View filtered Excel data"):
     st.dataframe(data, use_container_width=True, hide_index=True)
