@@ -1,14 +1,44 @@
 from pathlib import Path
 import pandas as pd
 
-def load_data(path: str | Path) -> pd.DataFrame:
-    df = pd.read_excel(path, sheet_name="Cleaned_Data")
-    df.columns = [str(c).strip() for c in df.columns]
+def load_data_with_quality(path: str | Path):
+    """Load the workbook and return cleaned data plus transparent cleaning statistics."""
+    raw = pd.read_excel(path, sheet_name="Cleaned_Data")
+    raw.columns = [str(c).strip() for c in raw.columns]
+    rows_before = int(len(raw))
+    duplicate_rows = int(raw.duplicated().sum())
+    missing_before = int(raw.isna().sum().sum())
+    missing_by_column = raw.isna().sum()
+    quality = {
+        "Rows before cleaning": rows_before,
+        "Duplicate rows removed": duplicate_rows,
+        "Missing cells before cleaning": missing_before,
+        "Rows removed for missing/invalid required fields": 0,
+    }
+
+    df = raw.copy()
     df["Order Date"] = pd.to_datetime(df["Order Date"], errors="coerce")
     df["Ship Date"] = pd.to_datetime(df["Ship Date"], errors="coerce")
     for col in ["Sales", "Profit", "Discount", "Shipping Cost", "Order Quantity"]:
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-    return df.drop_duplicates().dropna(subset=["Order Date", "Sales", "Profit"])
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    invalid_required = int(df[["Order Date", "Sales", "Profit"]].isna().any(axis=1).sum())
+    df = df.drop_duplicates().dropna(subset=["Order Date", "Sales", "Profit"])
+    quality["Rows removed for missing/invalid required fields"] = invalid_required
+    quality["Rows after cleaning"] = int(len(df))
+    quality["Missing cells after cleaning"] = int(df.isna().sum().sum())
+    quality["Columns with missing values after cleaning"] = int((df.isna().sum() > 0).sum())
+    quality["Missing values by column"] = "; ".join(
+        f"{name}: {int(count)}" for name, count in missing_by_column.items() if count > 0
+    ) or "None detected"
+    return df, quality
+
+
+def load_data(path: str | Path) -> pd.DataFrame:
+    """Backward-compatible cleaned-data loader."""
+    df, _ = load_data_with_quality(path)
+    return df
 
 def filter_data(df, regions, categories, start, end):
     out = df[df["Region"].isin(regions) & df["Product Category"].isin(categories)].copy()
