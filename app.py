@@ -1,12 +1,13 @@
 from pathlib import Path
 import os
 
-import plotly.express as px
 import streamlit as st
+import streamlit.components.v1 as components
 
 from src.analysis import build_insights, filter_data, load_data
 from src.ai_insights import generate_ai_business_insights
 from src.forecast import forecast_next_months
+from src import dashboard_ui as ui
 
 
 st.set_page_config(
@@ -15,11 +16,7 @@ st.set_page_config(
     layout="wide",
 )
 
-st.title("AI-Enhanced Retail Sales & Profit Analysis")
-st.caption(
-    "Interactive retail analytics with calculated business insights, sales forecasting, "
-    "and optional Gemini-powered recommendations."
-)
+st.markdown(ui.APP_CSS, unsafe_allow_html=True)
 
 df = load_data(Path(__file__).parent / "data" / "retail_sales.xlsx")
 
@@ -45,79 +42,40 @@ if data.empty:
     st.warning("No records match the selected filters.")
     st.stop()
 
-# KPI cards
-kpis = [
-    ("Total Sales", format(data["Sales"].sum(), ",.0f")),
-    ("Total Profit", format(data["Profit"].sum(), ",.0f")),
-    ("Total Orders", format(data["Order ID"].nunique(), ",")),
-    ("Average Discount", format(data["Discount"].mean(), ".1%")),
-    ("Shipping Cost", format(data["Shipping Cost"].sum(), ",.0f")),
-]
-for col, (label, value) in zip(st.columns(5), kpis):
-    col.metric(label, value)
-
-# Dashboard charts
-left, right = st.columns(2)
-with left:
-    chart = data.groupby("Region", as_index=False)["Sales"].sum()
-    st.plotly_chart(
-        px.bar(chart, x="Region", y="Sales", title="Sales by Region"),
-        use_container_width=True,
-    )
-with right:
-    chart = data.groupby("Product Category", as_index=False)["Sales"].sum()
-    st.plotly_chart(
-        px.bar(chart, x="Product Category", y="Sales", title="Sales by Product Category"),
-        use_container_width=True,
-    )
-
-left, right = st.columns(2)
-with left:
-    top = (
-        data.groupby("Product Name", as_index=False)["Sales"]
-        .sum()
-        .nlargest(10, "Sales")
-    )
-    st.plotly_chart(
-        px.bar(
-            top,
-            x="Sales",
-            y="Product Name",
-            orientation="h",
-            title="Top 10 Products by Sales",
-        ),
-        use_container_width=True,
-    )
-with right:
-    segment = data.groupby("Customer Segment", as_index=False)["Profit"].sum()
-    st.plotly_chart(
-        px.bar(
-            segment,
-            x="Customer Segment",
-            y="Profit",
-            title="Profit by Customer Segment",
-        ),
-        use_container_width=True,
-    )
-
-monthly = (
-    data.assign(Month=data["Order Date"].dt.to_period("M").dt.to_timestamp())
-    .groupby("Month", as_index=False)["Sales"]
-    .sum()
+st.markdown(
+    ui.hero_html(
+        "AI-Enhanced Retail Sales & Profit Analysis",
+        "Interactive retail analytics with calculated business insights, sales forecasting "
+        "and optional Gemini-powered recommendations.",
+        [
+            format(len(data), ",") + " records",
+            str(start) + " to " + str(end),
+            str(len(regions)) + " regions",
+            str(len(categories)) + " categories",
+        ],
+    ),
+    unsafe_allow_html=True,
 )
-st.plotly_chart(
-    px.line(monthly, x="Month", y="Sales", markers=True, title="Monthly Sales Trend"),
-    use_container_width=True,
+
+# KPI cards (HTML/CSS)
+st.markdown(ui.kpi_cards_html(data), unsafe_allow_html=True)
+
+# Interactive charts (self-contained HTML/CSS/JavaScript)
+st.markdown(
+    ui.section_header_html("📊", "Sales & Profit Dashboard", "Interactive charts for the selected filters"),
+    unsafe_allow_html=True,
 )
+components.html(ui.charts_html(data), height=ui.CHARTS_HEIGHT, scrolling=True)
 
 # Rule-based insights calculated from the filtered data
-st.subheader("Calculated Business Insights")
-for insight in build_insights(data):
-    st.write("• " + insight)
+st.markdown(
+    ui.section_header_html("💡", "Calculated Business Insights"), unsafe_allow_html=True
+)
+st.markdown(ui.insights_html(build_insights(data)), unsafe_allow_html=True)
 st.caption("These insights are calculated directly from the filtered dataset.")
 
 # Sales forecast
-st.subheader("Three-Month Sales Forecast")
+st.markdown(ui.section_header_html("🔮", "Three-Month Sales Forecast"), unsafe_allow_html=True)
 st.write(
     "Random Forest baseline. Forecast values are educational estimates, "
     "not guaranteed predictions."
@@ -125,15 +83,9 @@ st.write(
 if st.button("Generate forecast"):
     try:
         forecast, scores = forecast_next_months(df, 3)
-        st.write(
-            "MAE: "
-            + format(scores["mae"], ",.0f")
-            + " | RMSE: "
-            + format(scores["rmse"], ",.0f")
-            + " | R2: "
-            + format(scores["r2"], ".3f")
-        )
-        st.dataframe(forecast, use_container_width=True, hide_index=True)
+        st.markdown(ui.forecast_cards_html(forecast, scores), unsafe_allow_html=True)
+        with st.expander("View forecast table"):
+            st.dataframe(forecast, use_container_width=True, hide_index=True)
     except ValueError as exc:
         st.warning(str(exc))
 
