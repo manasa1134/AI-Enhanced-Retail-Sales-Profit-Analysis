@@ -21,7 +21,7 @@ class AdvancedAnalyticsSmokeTests(unittest.TestCase):
             "Order ID": ["O1", "O2", "O3", "O4", "O5"],
             "Customer Name": ["Asha", "Asha", "Ravi", "Mina", "Asha"],
             "Product Name": ["Desk", "Chair", "Desk", "Lamp", "Desk"],
-            "Sales": [100.0, 80.0, 120.0, 50.0, 150.0],
+            "Sales": [100.0, 80.0, 120.0, 50.0, 400.0],
             "Profit": [20.0, -5.0, 30.0, 10.0, 40.0],
             "Discount": [0.0, 0.05, 0.10, 0.20, 0.15],
             "Shipping Cost": [4.0, 3.0, 5.0, 2.0, 6.0],
