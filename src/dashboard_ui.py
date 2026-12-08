@@ -1,8 +1,8 @@
 """Custom HTML / CSS / JavaScript UI pieces for the Streamlit dashboard.
 
 * ``APP_CSS``            - global CSS theme injected with ``st.markdown``.
-* ``hero_html``          - header banner.
-* ``kpi_cards_html``     - KPI cards with SVG icons and trend sparklines.
+* ``hero_html``          - gradient header banner.
+* ``kpi_cards_html``     - KPI cards.
 * ``insights_html``      - calculated business insights as cards.
 * ``forecast_cards_html``- forecast results as cards.
 * ``charts_html``        - self-contained interactive charts (vanilla JS + SVG,
@@ -17,52 +17,40 @@ import pandas as pd
 CHARTS_HEIGHT = 820
 
 APP_CSS = """<style>
-.block-container{padding-top:1.4rem;max-width:1400px;}
-.rs-hero{background:#0f172a;color:#fff;border-radius:10px;padding:22px 28px;margin:0 0 16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;border-bottom:3px solid #2563eb;}
-.rs-hero-title{font-size:1.55rem;font-weight:700;line-height:1.25;margin:0 0 4px;color:#fff;letter-spacing:-.01em;}
-.rs-hero-sub{margin:0;color:#cbd5e1;font-size:.92rem;}
-.rs-chips{display:flex;flex-wrap:wrap;gap:8px;}
-.rs-chip{background:#1e293b;border:1px solid #334155;padding:4px 11px;border-radius:6px;font-size:.78rem;color:#e2e8f0;white-space:nowrap;}
-.rs-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:0 0 6px;}
+.block-container{padding-top:1.2rem;max-width:1400px;}
+.rs-hero{background:linear-gradient(120deg,#312e81 0%,#4f46e5 45%,#0ea5e9 100%);color:#fff;border-radius:18px;padding:26px 30px;margin:0 0 18px;box-shadow:0 10px 30px rgba(79,70,229,.25);}
+.rs-hero-title{font-size:1.9rem;font-weight:800;line-height:1.2;margin:0 0 6px;color:#fff;}
+.rs-hero-sub{margin:0;opacity:.92;font-size:1rem;color:#fff;}
+.rs-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+.rs-chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:4px 12px;border-radius:999px;font-size:.82rem;color:#fff;}
+.rs-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:6px 0 8px;}
 @media(max-width:1100px){.rs-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
-.rs-kpi{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(15,23,42,.06);}
-.rs-kpi-top{display:flex;align-items:center;gap:8px;color:#64748b;}
-.rs-kpi-top svg{width:16px;height:16px;flex:none;stroke:#2563eb;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-.rs-kpi-label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#64748b;}
-.rs-kpi-value{font-size:1.6rem;font-weight:700;color:#0f172a;line-height:1.3;margin-top:4px;letter-spacing:-.01em;}
-.rs-kpi-row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;}
-.rs-kpi-sub{font-size:.76rem;color:#64748b;}
-.rs-spark{width:84px;height:30px;flex:none;}
-.rs-spark polyline{fill:none;stroke:#2563eb;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;}
-.rs-pos{color:#15803d !important;}
-.rs-neg{color:#b91c1c !important;}
-.rs-section{margin:18px 0 12px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;}
-.rs-section-title{font-size:1.1rem;font-weight:700;line-height:1.3;color:#0f172a;}
-.rs-section-sub{font-size:.85rem;color:#64748b;margin-top:2px;}
+.rs-kpi{background:#fff;border:1px solid #e5e7eb;border-left:5px solid var(--c,#4f46e5);border-radius:16px;padding:16px 18px;box-shadow:0 2px 10px rgba(15,23,42,.06);display:flex;gap:14px;align-items:center;transition:transform .15s ease,box-shadow .15s ease;}
+.rs-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(15,23,42,.12);}
+.rs-kpi-icon{font-size:1.6rem;width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c,#4f46e5) 14%,#fff);flex:none;}
+.rs-kpi-label{font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;}
+.rs-kpi-value{font-size:1.45rem;font-weight:800;color:#111827;line-height:1.25;}
+.rs-kpi-sub{font-size:.78rem;color:#6b7280;}
+.rs-pos{color:#16a34a !important;}
+.rs-neg{color:#dc2626 !important;}
+.rs-section{display:flex;align-items:center;gap:12px;margin:28px 0 10px;}
+.rs-section-icon{font-size:1.4rem;}
+.rs-section-title{font-size:1.3rem;font-weight:700;line-height:1.2;}
+.rs-section-sub{font-size:.88rem;opacity:.7;}
 .rs-insights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 @media(max-width:900px){.rs-insights{grid-template-columns:1fr;}}
-.rs-insight{background:#fff;border:1px solid #e2e8f0;border-left:3px solid #2563eb;border-radius:8px;padding:12px 16px;color:#1e293b;font-size:.92rem;box-shadow:0 1px 3px rgba(15,23,42,.05);}
+.rs-insight{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #4f46e5;border-radius:12px;padding:12px 16px;color:#1f2937;font-size:.95rem;box-shadow:0 2px 8px rgba(15,23,42,.05);}
 .rs-fc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:10px 0;}
 @media(max-width:700px){.rs-fc-grid{grid-template-columns:1fr;}}
-.rs-fc{background:#fff;border:1px solid #e2e8f0;border-top:3px solid #2563eb;border-radius:10px;padding:14px 18px;box-shadow:0 1px 3px rgba(15,23,42,.06);}
-.rs-fc-month{font-size:.72rem;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.06em;}
-.rs-fc-value{font-size:1.5rem;font-weight:700;color:#0f172a;margin-top:2px;}
-.rs-fc-sub{font-size:.75rem;color:#64748b;}
+.rs-fc{background:linear-gradient(135deg,#eef2ff,#e0f2fe);border:1px solid #c7d2fe;border-radius:16px;padding:16px 18px;text-align:center;}
+.rs-fc-month{font-size:.85rem;font-weight:600;color:#4338ca;text-transform:uppercase;letter-spacing:.05em;}
+.rs-fc-value{font-size:1.6rem;font-weight:800;color:#111827;}
+.rs-fc-sub{font-size:.75rem;color:#6b7280;}
 .rs-metrics{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px;}
-.rs-metric{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:3px 10px;font-size:.8rem;color:#334155;}
-.rs-footer{margin-top:28px;padding-top:12px;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:.78rem;text-align:center;}
-[data-testid="stSidebar"] h2{font-size:1.05rem;}
-div.stButton > button,div.stDownloadButton > button{border-radius:8px;font-weight:600;}
-button[data-baseweb="tab"]{font-weight:600;}
+.rs-metric{background:#fff;border:1px solid #e5e7eb;border-radius:999px;padding:4px 12px;font-size:.82rem;color:#374151;}
+[data-testid="stSidebar"] h2{font-size:1.15rem;}
+div.stButton > button{border-radius:10px;font-weight:600;}
 </style>"""
-
-_ICONS = {
-    "sales": '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
-    "profit": '<path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
-    "orders": '<path d="M4 2v20l3-2 3 2 3-2 3 2 3-2V2l-3 2-3-2-3 2-3-2-3 2z"/><path d="M8 8h8M8 12h8"/>',
-    "discount": '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="17" r="2.2"/>',
-    "shipping": '<path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/>',
-}
 
 
 def _esc(value) -> str:
@@ -81,63 +69,52 @@ def _num(value, fmt: str) -> str:
 def hero_html(title: str, subtitle: str, chips: list) -> str:
     chip_html = "".join('<span class="rs-chip">' + _esc(c) + "</span>" for c in chips)
     return (
-        '<div class="rs-hero"><div>'
+        '<div class="rs-hero">'
         '<div class="rs-hero-title">' + _esc(title) + "</div>"
-        '<p class="rs-hero-sub">' + _esc(subtitle) + "</p></div>"
-        '<div class="rs-chips">' + chip_html + "</div></div>"
+        '<p class="rs-hero-sub">' + _esc(subtitle) + "</p>"
+        '<div class="rs-chips">' + chip_html + "</div>"
+        "</div>"
     )
 
 
-def section_header_html(title: str, subtitle: str = "") -> str:
+def section_header_html(icon: str, title: str, subtitle: str = "") -> str:
     sub = '<div class="rs-section-sub">' + _esc(subtitle) + "</div>" if subtitle else ""
-    return '<div class="rs-section"><div class="rs-section-title">' + _esc(title) + "</div>" + sub + "</div>"
-
-
-def footer_html(text: str) -> str:
-    return '<div class="rs-footer">' + _esc(text) + "</div>"
-
-
-def _sparkline(values) -> str:
-    values = [float(v) for v in values if v == v]
-    if len(values) < 2:
-        return ""
-    lo, hi = min(values), max(values)
-    span = (hi - lo) or 1.0
-    w, h, pad = 84.0, 30.0, 2.0
-    pts = " ".join(
-        "{:.1f},{:.1f}".format(pad + i * (w - 2 * pad) / (len(values) - 1), h - pad - (v - lo) / span * (h - 2 * pad))
-        for i, v in enumerate(values)
+    return (
+        '<div class="rs-section">'
+        '<div class="rs-section-icon">' + _esc(icon) + "</div>"
+        "<div>"
+        '<div class="rs-section-title">' + _esc(title) + "</div>" + sub + "</div></div>"
     )
-    return '<svg class="rs-spark" viewBox="0 0 84 30" preserveAspectRatio="none"><polyline points="' + pts + '"/></svg>'
 
 
 def kpi_cards_html(data: pd.DataFrame) -> str:
     sales = float(data["Sales"].sum())
     profit = float(data["Profit"].sum())
     margin = (profit / sales * 100) if sales else float("nan")
-    month = data["Order Date"].dt.to_period("M")
-    by_month = data.groupby(month)
-    sp_sales = by_month["Sales"].sum().tolist()
-    sp_profit = by_month["Profit"].sum().tolist()
-    sp_orders = by_month["Order ID"].nunique().tolist()
-    sp_disc = by_month["Discount"].mean().tolist()
-    sp_ship = by_month["Shipping Cost"].sum().tolist()
     cards = [
-        ("sales", "Total Sales", _num(sales, ",.0f"), _num(len(data), ",") + " records", sp_sales, ""),
-        ("profit", "Total Profit", _num(profit, ",.0f"), "Margin " + _num(margin, ".1f") + "%", sp_profit,
-         "rs-pos" if profit >= 0 else "rs-neg"),
-        ("orders", "Total Orders", _num(data["Order ID"].nunique(), ","), "unique order IDs", sp_orders, ""),
-        ("discount", "Average Discount", _num(data["Discount"].mean(), ".1%"), "per order line", sp_disc, ""),
-        ("shipping", "Shipping Cost", _num(data["Shipping Cost"].sum(), ",.0f"), "total shipping spend", sp_ship, ""),
+        ("💰", "Total Sales", _num(sales, ",.0f"), _num(len(data), ",") + " records", "#4f46e5", ""),
+        (
+            "📈",
+            "Total Profit",
+            _num(profit, ",.0f"),
+            "Margin " + _num(margin, ".1f") + "%",
+            "#16a34a" if profit >= 0 else "#dc2626",
+            "rs-pos" if profit >= 0 else "rs-neg",
+        ),
+        ("🧾", "Total Orders", _num(data["Order ID"].nunique(), ","), "unique order IDs", "#0ea5e9", ""),
+        ("🏷️", "Average Discount", _num(data["Discount"].mean(), ".1%"), "per order line", "#f59e0b", ""),
+        ("🚚", "Shipping Cost", _num(data["Shipping Cost"].sum(), ",.0f"), "total shipping spend", "#8b5cf6", ""),
     ]
     out = ['<div class="rs-kpis">']
-    for icon, label, value, sub, spark, cls in cards:
+    for icon, label, value, sub, colour, cls in cards:
         out.append(
-            '<div class="rs-kpi"><div class="rs-kpi-top">'
-            '<svg viewBox="0 0 24 24">' + _ICONS[icon] + "</svg>"
-            '<span class="rs-kpi-label">' + _esc(label) + "</span></div>"
+            '<div class="rs-kpi" style="--c:' + colour + '">'
+            '<div class="rs-kpi-icon">' + icon + "</div>"
+            "<div>"
+            '<div class="rs-kpi-label">' + _esc(label) + "</div>"
             '<div class="rs-kpi-value ' + cls + '">' + _esc(value) + "</div>"
-            '<div class="rs-kpi-row"><span class="rs-kpi-sub">' + _esc(sub) + "</span>" + _sparkline(spark) + "</div></div>"
+            '<div class="rs-kpi-sub">' + _esc(sub) + "</div>"
+            "</div></div>"
         )
     out.append("</div>")
     return "".join(out)
@@ -211,17 +188,17 @@ _CHARTS_TEMPLATE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--ink:#0f172a;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--pos:#15803d;--neg:#b91c1c;}
+:root{--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#4f46e5;--pos:#16a34a;--neg:#dc2626;}
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;background:transparent;}
 body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);padding:2px;}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(15,23,42,.06);min-width:0;}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 2px 10px rgba(15,23,42,.06);min-width:0;}
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 16px;}
 .toolbar .lbl{font-size:14px;font-weight:700;}
 .toolbar .hint{font-size:12px;color:var(--muted);}
 .seg{display:inline-flex;background:#f3f4f6;border-radius:10px;padding:3px;}
 .seg button{border:0;background:transparent;padding:6px 16px;border-radius:8px;font-size:13px;font-weight:600;color:#4b5563;cursor:pointer;font-family:inherit;}
-.seg button.on{background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(37,99,235,.35);}
+.seg button.on{background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(79,70,229,.4);}
 .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;}
 .s2{grid-column:span 2;}.s3{grid-column:span 3;}
 @media(max-width:900px){.s2,.s3{grid-column:span 6;}}
@@ -232,7 +209,7 @@ svg{display:block;overflow:visible;}
 svg text{font-family:inherit;}
 .bar-row rect.bar{transition:opacity .15s;}
 .bar-row:hover rect.bar{opacity:.78;}
-.tip{position:fixed;z-index:9;pointer-events:none;background:#0f172a;color:#fff;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.3);display:none;max-width:260px;}
+.tip{position:fixed;z-index:9;pointer-events:none;background:#111827;color:#fff;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.3);display:none;max-width:260px;}
 .tip b{font-weight:700;}
 </style></head>
 <body>
@@ -285,7 +262,7 @@ function hideTip(){ tip.style.display = "none"; }
 function tipHtml(r, label){
   return "<b>" + esc(label || r.name) + "</b><br>Sales: " + nf.format(r.sales) + "<br>Profit: " + nf.format(r.profit);
 }
-function barColour(metric, v){ return metric === "sales" ? "#2563eb" : (v >= 0 ? "#15803d" : "#b91c1c"); }
+function barColour(metric, v){ return metric === "sales" ? "#4f46e5" : (v >= 0 ? "#16a34a" : "#dc2626"); }
 
 function renderBars(host, rows, metric){
   host.innerHTML = "";
@@ -312,7 +289,7 @@ function renderBars(host, rows, metric){
     const g = el("g", {"class": "bar-row"});
     g.appendChild(el("text", {x: labelW - 8, y: y + rowH / 2 + 4, "text-anchor": "end", "font-size": 12, fill: "#374151"}, trunc(r.name, maxChars)));
     g.appendChild(el("rect", {"class": "bar", x: bx, y: y + 5, width: bw, height: rowH - 10, rx: 4, fill: barColour(metric, v)}));
-    g.appendChild(el("text", {x: w - 2, y: y + rowH / 2 + 4, "text-anchor": "end", "font-size": 12, "font-weight": 600, fill: v < 0 ? "#b91c1c" : "#0f172a"}, cf.format(v)));
+    g.appendChild(el("text", {x: w - 2, y: y + rowH / 2 + 4, "text-anchor": "end", "font-size": 12, "font-weight": 600, fill: v < 0 ? "#dc2626" : "#111827"}, cf.format(v)));
     const hit = el("rect", {x: 0, y: y, width: w, height: rowH, fill: "transparent"});
     hit.addEventListener("mousemove", ev => showTip(tipHtml(r), ev));
     hit.addEventListener("mouseleave", hideTip);
@@ -342,7 +319,7 @@ function renderLine(host, rows, metric){
   rows.forEach((r, i) => {
     if (i % stepEvery === 0) svg.appendChild(el("text", {x: x(i), y: h - 8, "text-anchor": "middle", "font-size": 10, fill: "#9ca3af"}, monthLabel(r.name)));
   });
-  const colour = metric === "sales" ? "#2563eb" : "#15803d";
+  const colour = metric === "sales" ? "#4f46e5" : "#16a34a";
   const pts = rows.map((r, i) => x(i) + "," + y(r[metric]));
   const base = y(Math.max(lo, Math.min(0, hi)));
   svg.appendChild(el("path", {d: "M" + x(0) + "," + base + " L" + pts.join(" L") + " L" + x(n - 1) + "," + base + " Z", fill: colour, "fill-opacity": 0.1}));
