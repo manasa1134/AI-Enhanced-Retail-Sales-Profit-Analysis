@@ -279,8 +279,10 @@ with chat_box:
             else:
                 with st.spinner("Analysing the data..."):
                     try:
-                        answer = ask_data_analyst(data, api_key, history, question)
+                        answer, note = ask_data_analyst(data, api_key, history, question)
                         st.markdown(answer)
+                        if note:
+                            st.caption("⚠️ " + note)
                     except Exception as exc:
                         answer = (
                             "The AI analyst could not answer. Check the Gemini API key, model access "
