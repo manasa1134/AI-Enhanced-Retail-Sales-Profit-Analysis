@@ -184,7 +184,7 @@ st.write(
 )
 if st.button("Generate forecast"):
     try:
-        forecast, scores = forecast_next_months(df, 3)
+        forecast, scores = forecast_next_months(data, 3)
         st.markdown(ui.forecast_cards_html(forecast, scores), unsafe_allow_html=True)
         with st.expander("View forecast table"):
             st.dataframe(forecast, use_container_width=True, hide_index=True)
