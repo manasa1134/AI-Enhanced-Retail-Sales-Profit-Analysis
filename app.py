@@ -4,8 +4,9 @@ import os
 import streamlit as st
 import streamlit.components.v1 as components
 
-from src.analysis import build_insights, filter_data, load_data
+from src.analysis import apply_filters, build_insights, date_preset_range, load_data
 from src.ai_insights import generate_ai_business_insights
+from src.ai_chat import ask_data_analyst
 from src.forecast import forecast_next_months
 from src import dashboard_ui as ui
 
@@ -18,29 +19,125 @@ st.set_page_config(
 
 st.markdown(ui.APP_CSS, unsafe_allow_html=True)
 
+
+def get_api_key():
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key:
+        try:
+            key = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
+        except Exception:
+            key = ""
+    return key
+
+
 df = load_data(Path(__file__).parent / "data" / "retail_sales.xlsx")
+
+FILTER_KEYS = [
+    "f_preset", "f_dates", "f_regions", "f_categories", "f_subcats", "f_segments",
+    "f_ship", "f_priority", "f_province", "f_discount", "f_profit", "f_product",
+]
+
+
+def reset_filters():
+    for key in FILTER_KEYS:
+        st.session_state.pop(key, None)
+
+
+def all_values(column):
+    return sorted(df[column].dropna().astype(str).unique()) if column in df.columns else []
+
+
+min_date, max_date = df["Order Date"].min().date(), df["Order Date"].max().date()
+years = sorted(df["Order Date"].dt.year.unique())
+presets = ["All time", "Last 12 months", "Last 6 months", "Last 3 months"] + [str(int(y)) for y in years] + ["Custom range"]
+disc_lo, disc_hi = float(df["Discount"].min()), float(df["Discount"].max())
 
 with st.sidebar:
     st.header("Filters")
-    regions = st.multiselect(
-        "Region",
-        sorted(df["Region"].dropna().unique()),
-        default=sorted(df["Region"].dropna().unique()),
-    )
+    st.button("Reset all filters", on_click=reset_filters, use_container_width=True)
+
+    preset = st.selectbox("Date range", presets, key="f_preset")
+    if preset == "Custom range":
+        picked = st.date_input(
+            "Order date range", value=(min_date, max_date), min_value=min_date, max_value=max_date, key="f_dates"
+        )
+        if isinstance(picked, (tuple, list)) and len(picked) == 2:
+            start, end = picked
+        else:
+            st.info("Select both a start and an end date.")
+            st.stop()
+    else:
+        start, end = date_preset_range(df, preset)
+        st.caption(str(start) + " to " + str(end))
+
+    regions = st.multiselect("Region", all_values("Region"), default=all_values("Region"), key="f_regions")
     categories = st.multiselect(
-        "Product Category",
-        sorted(df["Product Category"].dropna().unique()),
-        default=sorted(df["Product Category"].dropna().unique()),
-    )
-    start, end = st.date_input(
-        "Order date range",
-        value=(df["Order Date"].min().date(), df["Order Date"].max().date()),
+        "Product Category", all_values("Product Category"), default=all_values("Product Category"), key="f_categories"
     )
 
-data = filter_data(df, regions, categories, start, end)
+    with st.expander("More filters"):
+        subcats = st.multiselect(
+            "Product Sub-Category", all_values("Product Sub-Category"),
+            default=all_values("Product Sub-Category"), key="f_subcats",
+        )
+        segments = st.multiselect(
+            "Customer Segment", all_values("Customer Segment"), default=all_values("Customer Segment"), key="f_segments"
+        )
+        ship_modes = st.multiselect(
+            "Ship Mode", all_values("Ship Mode"), default=all_values("Ship Mode"), key="f_ship"
+        )
+        priorities = st.multiselect(
+            "Order Priority", all_values("Order Priority"), default=all_values("Order Priority"), key="f_priority"
+        )
+        provinces = st.multiselect(
+            "Province", all_values("Province"), default=all_values("Province"), key="f_province"
+        )
+        discount_range = st.slider(
+            "Discount range", min_value=disc_lo, max_value=disc_hi, value=(disc_lo, disc_hi),
+            step=0.01, format="%.2f", key="f_discount",
+        )
+        profit_type = st.radio(
+            "Profit type", ["All", "Profitable only", "Loss-making only"], key="f_profit"
+        )
+        product_search = st.text_input("Search product name", key="f_product", placeholder="e.g. Chair")
+
+data = apply_filters(
+    df,
+    regions=regions,
+    categories=categories,
+    start=start,
+    end=end,
+    subcategories=subcats,
+    segments=segments,
+    ship_modes=ship_modes,
+    priorities=priorities,
+    provinces=provinces,
+    discount_range=discount_range,
+    profit_type=profit_type,
+    product_search=product_search,
+)
 if data.empty:
-    st.warning("No records match the selected filters.")
+    st.warning("No records match the selected filters. Try widening them or use 'Reset all filters'.")
     st.stop()
+
+# Summary of the filters that are narrowing the data
+active_filters = []
+if preset != "All time":
+    active_filters.append("Dates: " + str(start) + " to " + str(end))
+for label, chosen, column in (
+    ("Region", regions, "Region"), ("Category", categories, "Product Category"),
+    ("Sub-Category", subcats, "Product Sub-Category"), ("Segment", segments, "Customer Segment"),
+    ("Ship mode", ship_modes, "Ship Mode"), ("Priority", priorities, "Order Priority"),
+    ("Province", provinces, "Province"),
+):
+    if len(chosen) != len(all_values(column)):
+        active_filters.append(label + ": " + str(len(chosen)) + " of " + str(len(all_values(column))))
+if (discount_range[0], discount_range[1]) != (disc_lo, disc_hi):
+    active_filters.append("Discount " + format(discount_range[0], ".0%") + "-" + format(discount_range[1], ".0%"))
+if profit_type != "All":
+    active_filters.append(profit_type)
+if product_search.strip():
+    active_filters.append("Product contains '" + product_search.strip() + "'")
 
 st.markdown(
     ui.hero_html(
@@ -50,12 +147,14 @@ st.markdown(
         [
             format(len(data), ",") + " records",
             str(start) + " to " + str(end),
-            str(len(regions)) + " regions",
-            str(len(categories)) + " categories",
+            (str(len(active_filters)) + " filters active") if active_filters else "No filters applied",
         ],
     ),
     unsafe_allow_html=True,
 )
+
+if active_filters:
+    st.caption("Active filters: " + "  |  ".join(active_filters))
 
 # KPI cards (HTML/CSS)
 st.markdown(ui.kpi_cards_html(data), unsafe_allow_html=True)
@@ -103,12 +202,7 @@ st.write(
 )
 
 if st.button("Generate AI Business Insights", type="primary"):
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        try:
-            api_key = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
-        except Exception:
-            api_key = ""
+    api_key = get_api_key()
 
     if not api_key:
         st.info(
@@ -125,3 +219,75 @@ if st.button("Generate AI Business Insights", type="primary"):
                     "AI insight generation failed. Check the Gemini API key, "
                     "model access, and network connection. Details: " + str(exc)
                 )
+
+
+# ---------------- AI Data Analyst chatbot ----------------
+st.divider()
+st.markdown(
+    ui.section_header_html(
+        "💬", "AI Data Analyst Chatbot",
+        "Ask questions about the data currently selected by your filters. Gemini only sees "
+        "aggregated results (totals by group), never individual customers or orders.",
+    ),
+    unsafe_allow_html=True,
+)
+
+SUGGESTIONS = [
+    "Which region has the highest profit margin?",
+    "Which sub-categories are losing money?",
+    "How did sales change year over year?",
+    "Which ship mode earns the most profit?",
+]
+st.caption("Answers use the filters selected right now; earlier answers may refer to different filters.")
+st.session_state.setdefault("chat_messages", [])
+
+
+def queue_question(text):
+    st.session_state["pending_question"] = text
+
+
+def clear_chat():
+    st.session_state["chat_messages"] = []
+
+
+chat_box = st.container()
+with chat_box:
+    cols = st.columns(len(SUGGESTIONS))
+    for col, text in zip(cols, SUGGESTIONS):
+        col.button(text, key="sugg_" + text, on_click=queue_question, args=(text,), use_container_width=True)
+
+    for message in st.session_state["chat_messages"]:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    typed = st.chat_input("Ask about sales, profit, regions, products, discounts...")
+    question = typed or st.session_state.pop("pending_question", None)
+
+    if question:
+        history = list(st.session_state["chat_messages"])
+        st.session_state["chat_messages"].append({"role": "user", "content": question})
+        with st.chat_message("user"):
+            st.markdown(question)
+        with st.chat_message("assistant"):
+            api_key = get_api_key()
+            if not api_key:
+                answer = (
+                    "Gemini is not configured yet. Add GEMINI_API_KEY in "
+                    "Streamlit Cloud → App settings → Secrets."
+                )
+                st.info(answer)
+            else:
+                with st.spinner("Analysing the data..."):
+                    try:
+                        answer = ask_data_analyst(data, api_key, history, question)
+                        st.markdown(answer)
+                    except Exception as exc:
+                        answer = (
+                            "The AI analyst could not answer. Check the Gemini API key, model access "
+                            "and network connection. Details: " + str(exc)
+                        )
+                        st.error(answer)
+        st.session_state["chat_messages"].append({"role": "assistant", "content": answer})
+
+    if st.session_state["chat_messages"]:
+        st.button("Clear chat", on_click=clear_chat)

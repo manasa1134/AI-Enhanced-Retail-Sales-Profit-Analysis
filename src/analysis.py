@@ -14,6 +14,65 @@ def filter_data(df, regions, categories, start, end):
     out = df[df["Region"].isin(regions) & df["Product Category"].isin(categories)].copy()
     return out[(out["Order Date"].dt.date >= start) & (out["Order Date"].dt.date <= end)]
 
+
+def date_preset_range(df, preset):
+    """Return (start, end) dates for a quick preset, relative to the latest order in the data."""
+    first, last = df["Order Date"].min().date(), df["Order Date"].max().date()
+    months = {"Last 12 months": 12, "Last 6 months": 6, "Last 3 months": 3}
+    if preset in months:
+        start = (pd.Timestamp(last) - pd.DateOffset(months=months[preset]) + pd.Timedelta(days=1)).date()
+        return max(start, first), last
+    if str(preset).isdigit():
+        year = int(preset)
+        return max(pd.Timestamp(year=year, month=1, day=1).date(), first), min(pd.Timestamp(year=year, month=12, day=31).date(), last)
+    return first, last
+
+
+def apply_filters(
+    df,
+    regions=None,
+    categories=None,
+    start=None,
+    end=None,
+    subcategories=None,
+    segments=None,
+    ship_modes=None,
+    priorities=None,
+    provinces=None,
+    discount_range=None,
+    profit_type="All",
+    product_search="",
+):
+    """Apply every dashboard filter. A filter set to None is not applied."""
+    out = df
+    for column, values in (
+        ("Region", regions),
+        ("Product Category", categories),
+        ("Product Sub-Category", subcategories),
+        ("Customer Segment", segments),
+        ("Ship Mode", ship_modes),
+        ("Order Priority", priorities),
+        ("Province", provinces),
+    ):
+        if values is not None and column in out.columns:
+            out = out[out[column].isin(values)]
+    if start is not None:
+        out = out[out["Order Date"].dt.date >= start]
+    if end is not None:
+        out = out[out["Order Date"].dt.date <= end]
+    if discount_range is not None:
+        lo, hi = discount_range
+        out = out[(out["Discount"] >= lo - 1e-9) & (out["Discount"] <= hi + 1e-9)]
+    if profit_type == "Profitable only":
+        out = out[out["Profit"] > 0]
+    elif profit_type == "Loss-making only":
+        out = out[out["Profit"] < 0]
+    term = str(product_search or "").strip()
+    if term:
+        out = out[out["Product Name"].astype(str).str.contains(term, case=False, regex=False, na=False)]
+    return out.copy()
+
+
 def build_insights(df):
     insights = []
     region = df.groupby("Region")["Sales"].sum()
