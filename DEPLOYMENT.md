@@ -1,27 +1,48 @@
-# Run and deploy the dashboard
+# Deployment guide
 
-## 1. Add the dataset
-Upload the original workbook as `data/retail_sales.xlsx`. The app expects this exact path and filename.
+## 1. Confirm the dataset
 
-## 2. Run locally
-```bash
+The app expects the Excel workbook at:
+
+~~~text
+data/retail_sales.xlsx
+~~~
+
+The workbook must contain a worksheet named Cleaned_Data and the columns listed in docs/mentor_project_requirements.md. Keep the .xlsx extension exactly once.
+
+## 2. Deploy on Streamlit Community Cloud
+
+1. Open Streamlit Community Cloud and connect your GitHub account.
+2. Select this repository: manasa1134/AI-Enhanced-Retail-Sales-Profit-Analysis.
+3. Select branch main and main file app.py.
+4. Deploy the app.
+5. For Gemini-powered features, open **App settings → Secrets** and add:
+
+   ~~~toml
+   GEMINI_API_KEY = "your-real-api-key"
+   ~~~
+
+6. Save secrets and reboot the app.
+
+The dashboard, analytics tabs and report exports do not require a Gemini key. Only Gemini Business Insights and the AI Data Analyst chatbot need it.
+
+## 3. Run locally
+
+~~~bash
 pip install -r requirements.txt
 streamlit run app.py
-```
+~~~
 
-## 3. Enable Gemini AI
-Create your own API key in Google AI Studio. Do not share it in chat or commit it to GitHub.
+For local Gemini use, set GEMINI_API_KEY as an environment variable or create a private .streamlit/secrets.toml file. Do not commit real secrets.
 
-For local use, set the environment variable `GEMINI_API_KEY`, or copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and replace the placeholder with your key. The real `secrets.toml` must remain private.
+## 4. Common deployment checks
 
-For Streamlit Community Cloud:
-1. Import this GitHub repository in Streamlit Community Cloud.
-2. Set the app's main file to `app.py`.
-3. In the app settings, open **Secrets** and add:
-   ```toml
-   GEMINI_API_KEY = "your-real-key"
-   ```
-4. Deploy or reboot the app.
+- Confirm data/retail_sales.xlsx exists and is spelled exactly as shown.
+- Confirm the workbook sheet is named Cleaned_Data.
+- Check that all required packages in requirements.txt finish installing.
+- Check Streamlit logs if the app reports a missing column or sheet.
+- Confirm the Gemini key is valid if AI features fail. Never paste the key into source code or GitHub.
 
-## Important
-A working deployment requires the workbook and your private Gemini API key. These account-specific credentials cannot safely be created or guessed by a collaborator. Do not commit the workbook if it contains private customer information; use an anonymized version for a public portfolio.
+## 5. Privacy
+
+The workbook may contain customer names. Use an anonymized dataset before publishing or sharing the app publicly if the data is personal or confidential. Gemini receives aggregated metrics only; raw customer/order rows are not sent to the AI service.
