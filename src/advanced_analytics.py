@@ -8,7 +8,7 @@ def discount_profit_analysis(df):
     """Summarise sales and profit across discount bands."""
     work = df.copy()
     bins = [-0.001, 0, 0.05, 0.10, 0.15, 0.20, 0.30, 1.001]
-    labels = ["No discount", "0–5%", "5–10%", "10–15%", "15–20%", "20–30%", "Above 30%"]
+    labels = ["No discount", "0-5%", "5-10%", "10-15%", "15-20%", "20-30%", "Above 30%"]
     work["Discount Band"] = pd.cut(
         work["Discount"].fillna(0).clip(lower=0, upper=1),
         bins=bins, labels=labels, include_lowest=True
