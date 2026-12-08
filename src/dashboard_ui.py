@@ -14,7 +14,7 @@ import json
 import pandas as pd
 
 # Height (px) to give the charts component in ``components.html``.
-CHARTS_HEIGHT = 1370
+CHARTS_HEIGHT = 1190
 
 APP_CSS = """<style>
 .block-container{padding-top:1.2rem;max-width:1400px;}
@@ -196,7 +196,7 @@ def _chart_payload(df: pd.DataFrame) -> dict:
             for _, r in monthly.iterrows()
         ],
         "yearly": _yearly(df),
-        "subcat": _dimension(df, "Product Sub-Category") if "Product Sub-Category" in df else [],
+        "shipmode": _dimension(df, "Ship Mode") if "Ship Mode" in df else [],
         "heat": _heatmap(df),
     }
 
@@ -251,7 +251,7 @@ svg text{font-family:inherit;}
   <div class="card s3"><div class="ct" id="t-products"></div><div class="cs" id="s-products"></div><div class="chart" id="c-products"></div></div>
   <div class="card s3"><div class="ct" id="t-monthly"></div><div class="cs">Month by month (area)</div><div class="chart" id="c-monthly"></div></div>
   <div class="card s2"><div class="ct">Yearly Sales vs Profit</div><div class="cs">Grouped columns</div><div class="chart" id="c-yearly"></div></div>
-  <div class="card s2"><div class="ct">Sub-Category: Sales vs Profit</div><div class="cs">Sales and profit side by side (profit value on the right)</div><div class="chart" id="c-subcat"></div></div>
+  <div class="card s2"><div class="ct" id="t-ship"></div><div class="cs">All shipping modes</div><div class="chart" id="c-ship"></div></div>
   <div class="card s2"><div class="ct" id="t-heat"></div><div class="cs">Region x Product Category (heatmap)</div><div class="chart" id="c-heat"></div></div>
 </div>
 <div class="tip" id="tip"></div>
@@ -452,47 +452,6 @@ function renderColumns(host, rows){
   host.appendChild(svg);
 }
 
-function renderPaired(host, rows){
-  host.innerHTML = "";
-  if (!rows.length){ host.textContent = "No data"; return; }
-  rows = rows.slice().sort((x, y) => y.sales - x.sales);
-  const w = host.clientWidth || 360, rowH = 26, padT = 20, padB = 18, valueW = 44;
-  const labelW = Math.min(130, Math.max(80, Math.round(w * 0.3)));
-  const h = padT + rows.length * rowH + padB;
-  const svg = el("svg", {width: w, height: h, viewBox: "0 0 " + w + " " + h});
-  const vals = rows.flatMap(r => [r.sales, r.profit]);
-  const min = Math.min(0, ...vals), max = Math.max(0, ...vals), span = (max - min) || 1;
-  const x0 = labelW, x1 = Math.max(x0 + 40, w - valueW);
-  const sx = v => x0 + (v - min) / span * (x1 - x0), zero = sx(0);
-  svg.appendChild(el("rect", {x: x0, y: 4, width: 9, height: 9, rx: 2, fill: "#4f46e5"}));
-  svg.appendChild(el("text", {x: x0 + 13, y: 12, "font-size": 11, fill: "#6b7280"}, "Sales"));
-  svg.appendChild(el("rect", {x: x0 + 62, y: 4, width: 9, height: 9, rx: 2, fill: "#16a34a"}));
-  svg.appendChild(el("text", {x: x0 + 75, y: 12, "font-size": 11, fill: "#6b7280"}, "Profit"));
-  for (let k = 0; k <= 3; k++){
-    const v = min + span * k / 3, gx = sx(v);
-    svg.appendChild(el("line", {x1: gx, x2: gx, y1: padT, y2: h - padB, stroke: "#eef0f3"}));
-    svg.appendChild(el("text", {x: gx, y: h - 4, "text-anchor": k === 0 ? "start" : (k === 3 ? "end" : "middle"), "font-size": 10, fill: "#9ca3af"}, cf.format(v)));
-  }
-  svg.appendChild(el("line", {x1: zero, x2: zero, y1: padT, y2: h - padB, stroke: "#cbd5e1"}));
-  const maxChars = Math.floor((labelW - 10) / 6.2);
-  rows.forEach((r, i) => {
-    const y = padT + i * rowH;
-    const g = el("g", {"class": "bar-row"});
-    g.appendChild(el("text", {x: labelW - 8, y: y + rowH / 2 + 4, "text-anchor": "end", "font-size": 11, fill: "#374151"}, trunc(r.name, maxChars)));
-    [["sales", "#4f46e5", 3], ["profit", r.profit >= 0 ? "#16a34a" : "#dc2626", 13]].forEach(([k, col, off]) => {
-      const v = r[k], bx = Math.min(zero, sx(v)), bw = Math.max(1, Math.abs(sx(v) - zero));
-      g.appendChild(el("rect", {"class": "bar", x: bx, y: y + off - 2, width: bw, height: 8, rx: 2, fill: col}));
-    });
-    g.appendChild(el("text", {x: w - 2, y: y + rowH / 2 + 4, "text-anchor": "end", "font-size": 11, "font-weight": 600, fill: r.profit < 0 ? "#dc2626" : "#16a34a"}, cf.format(r.profit)));
-    const hit = el("rect", {x: 0, y: y, width: w, height: rowH, fill: "transparent"});
-    hit.addEventListener("mousemove", ev => showTip(tipHtml(r), ev));
-    hit.addEventListener("mouseleave", hideTip);
-    g.appendChild(hit);
-    svg.appendChild(g);
-  });
-  host.appendChild(svg);
-}
-
 function renderHeat(host, heat, metric){
   host.innerHTML = "";
   if (!heat.rows.length || !heat.cols.length){ host.textContent = "No data"; return; }
@@ -521,6 +480,7 @@ function renderHeat(host, heat, metric){
 function byMetric(rows, metric){ return rows.slice().sort((a, b) => b[metric] - a[metric]); }
 
 function render(){
+  hideTip();
   const m = state.metric, M = m === "sales" ? "Sales" : "Profit";
   document.getElementById("t-region").textContent = M + " by Region";
   document.getElementById("t-category").textContent = M + " by Product Category";
@@ -535,7 +495,8 @@ function render(){
   renderLine(document.getElementById("c-monthly"), DATA.monthly, m);
   document.getElementById("t-heat").textContent = M + " Heatmap";
   renderColumns(document.getElementById("c-yearly"), DATA.yearly);
-  renderPaired(document.getElementById("c-subcat"), DATA.subcat);
+  document.getElementById("t-ship").textContent = M + " by Ship Mode";
+  renderBars(document.getElementById("c-ship"), byMetric(DATA.shipmode, m), m);
   renderHeat(document.getElementById("c-heat"), DATA.heat, m);
 }
 
