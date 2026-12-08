@@ -3,6 +3,7 @@ import os
 
 import streamlit as st
 import streamlit.components.v1 as components
+import pandas as pd
 
 from src.analysis import apply_filters, build_insights, date_preset_range, load_data, load_data_with_quality
 from src.advanced_analytics import (discount_profit_analysis, monthly_growth_analysis, customer_analysis, product_profitability, build_excel_report, build_pdf_report)
