@@ -35,6 +35,16 @@ def monthly_growth_analysis(df):
     return result
 
 
+def yearly_growth_analysis(df):
+    work = df.assign(Year=df["Order Date"].dt.year)
+    result = work.groupby("Year").agg(
+        Sales=("Sales", "sum"), Profit=("Profit", "sum")
+    ).sort_index().reset_index()
+    result["Sales Growth %"] = result["Sales"].pct_change() * 100
+    result["Profit Growth %"] = result["Profit"].pct_change() * 100
+    return result
+
+
 def customer_analysis(df):
     if "Customer Name" not in df.columns:
         return pd.DataFrame(), pd.DataFrame(), {"customers": 0, "repeat_customers": 0, "repeat_rate": 0.0}
