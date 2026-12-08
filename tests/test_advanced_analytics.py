@@ -6,6 +6,7 @@ import pandas as pd
 from src.advanced_analytics import (
     discount_profit_analysis,
     monthly_growth_analysis,
+    yearly_growth_analysis,
     customer_analysis,
     product_profitability,
     build_excel_report,
@@ -32,6 +33,8 @@ class AdvancedAnalyticsSmokeTests(unittest.TestCase):
         self.assertAlmostEqual(float(discount["Sales"].sum()), 350.0)
         growth = monthly_growth_analysis(self.data)
         self.assertEqual(len(growth), 2)
+        yearly = yearly_growth_analysis(self.data)
+        self.assertEqual(len(yearly), 1)
         customers, mix, summary = customer_analysis(self.data)
         self.assertEqual(summary["customers"], 3)
         self.assertEqual(summary["repeat_customers"], 1)
