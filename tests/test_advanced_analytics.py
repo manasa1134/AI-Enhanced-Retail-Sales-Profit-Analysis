@@ -17,24 +17,25 @@ from src.advanced_analytics import (
 class AdvancedAnalyticsSmokeTests(unittest.TestCase):
     def setUp(self):
         self.data = pd.DataFrame({
-            "Order Date": pd.to_datetime(["2024-01-05", "2024-01-20", "2024-02-03", "2024-02-18"]),
-            "Order ID": ["O1", "O2", "O3", "O4"],
-            "Customer Name": ["Asha", "Asha", "Ravi", "Mina"],
-            "Product Name": ["Desk", "Chair", "Desk", "Lamp"],
-            "Sales": [100.0, 80.0, 120.0, 50.0],
-            "Profit": [20.0, -5.0, 30.0, 10.0],
-            "Discount": [0.0, 0.05, 0.10, 0.20],
-            "Shipping Cost": [4.0, 3.0, 5.0, 2.0],
-            "Order Quantity": [1, 2, 1, 1],
+            "Order Date": pd.to_datetime(["2024-01-05", "2024-01-20", "2024-02-03", "2024-02-18", "2025-01-10"]),
+            "Order ID": ["O1", "O2", "O3", "O4", "O5"],
+            "Customer Name": ["Asha", "Asha", "Ravi", "Mina", "Asha"],
+            "Product Name": ["Desk", "Chair", "Desk", "Lamp", "Desk"],
+            "Sales": [100.0, 80.0, 120.0, 50.0, 150.0],
+            "Profit": [20.0, -5.0, 30.0, 10.0, 40.0],
+            "Discount": [0.0, 0.05, 0.10, 0.20, 0.15],
+            "Shipping Cost": [4.0, 3.0, 5.0, 2.0, 6.0],
+            "Order Quantity": [1, 2, 1, 1, 2],
         })
 
     def test_discount_growth_customer_and_product_metrics(self):
         discount = discount_profit_analysis(self.data)
-        self.assertAlmostEqual(float(discount["Sales"].sum()), 350.0)
+        self.assertAlmostEqual(float(discount["Sales"].sum()), 500.0)
         growth = monthly_growth_analysis(self.data)
-        self.assertEqual(len(growth), 2)
+        self.assertEqual(len(growth), 3)
         yearly = yearly_growth_analysis(self.data)
-        self.assertEqual(len(yearly), 1)
+        self.assertEqual(len(yearly), 2)
+        self.assertGreater(float(yearly.iloc[1]["Sales Growth %"]), 0)
         customers, mix, summary = customer_analysis(self.data)
         self.assertEqual(summary["customers"], 3)
         self.assertEqual(summary["repeat_customers"], 1)
