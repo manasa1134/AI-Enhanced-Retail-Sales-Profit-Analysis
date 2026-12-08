@@ -20,7 +20,7 @@ def forecast_next_months(df, periods=3):
     series = _monthly_series(df)
     data = _features(series)
     if len(data) < 18:
-        raise ValueError("At least 18 months of usable history are required.")
+        raise ValueError("At least 30 months of monthly history are required for the 12-month lag features.")
     feature_cols = [c for c in data.columns if c != "y"]
     split = max(1, int(len(data) * 0.8))
     train, test = data.iloc[:split], data.iloc[split:]
