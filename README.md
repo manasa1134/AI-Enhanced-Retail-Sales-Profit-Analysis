@@ -17,7 +17,7 @@ https://ai-enhanced-retail-sales-profit-analysis-3v3z73ugx2wwaq8bcxpee.streamlit
 
 ### Advanced analytics studio
 - **Discount vs profit:** compares sales, profit and profit margin across discount bands. The charts show association, not proven causation.
-- **Sales growth:** month-over-month sales and profit growth with trend charts.
+- **Sales growth:** month-over-month and year-over-year sales/profit growth with trend charts.
 - **Customer analytics:** one-time vs repeat customer counts, repeat-customer rate and top customers by sales, using the workbook's Customer Name field.
 - **Product profitability:** top and lowest-profit products, sales, profit, order count and profit margin.
 - **Data quality monitor:** reports source row count, duplicate rows removed, missing values and remaining records after required-field cleaning.
