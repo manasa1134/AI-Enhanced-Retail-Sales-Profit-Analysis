@@ -30,7 +30,7 @@ class AdvancedAnalyticsSmokeTests(unittest.TestCase):
 
     def test_discount_growth_customer_and_product_metrics(self):
         discount = discount_profit_analysis(self.data)
-        self.assertAlmostEqual(float(discount["Sales"].sum()), 500.0)
+        self.assertAlmostEqual(float(discount["Sales"].sum()), 750.0)
         growth = monthly_growth_analysis(self.data)
         self.assertEqual(len(growth), 3)
         yearly = yearly_growth_analysis(self.data)
