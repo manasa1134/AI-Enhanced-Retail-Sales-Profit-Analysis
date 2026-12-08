@@ -27,7 +27,7 @@ https://ai-enhanced-retail-sales-profit-analysis-3v3z73ugx2wwaq8bcxpee.streamlit
 ### AI and forecasting
 - **Gemini AI Business Insights:** generates evidence-based findings, risks to check and recommendations from aggregated metrics.
 - **AI Data Analyst chatbot:** asks questions about the currently filtered data and uses an aggregation tool for numeric answers. Individual customer/order rows are not sent to Gemini.
-- **Random Forest forecast:** three-month sales forecast baseline with holdout metrics. The forecast uses the currently selected dashboard data and needs at least 18 months of usable history.
+- **Random Forest forecast:** three-month sales forecast baseline with holdout metrics. The forecast uses the currently selected dashboard data and needs roughly 30 months of monthly history for its lag features.
 
 ## Project structure
 
