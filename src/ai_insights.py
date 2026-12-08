@@ -35,7 +35,43 @@ def _summarize(df: pd.DataFrame) -> dict:
         "category_performance": by_category,
         "top_products": by_product,
         "recent_monthly_sales": monthly,
+        **_extra_metrics(df),
     }
+
+
+def _extra_metrics(df: pd.DataFrame) -> dict:
+    """More aggregated views (no individual rows) so follow-up questions can be answered."""
+    out = {}
+    sales_total = float(df["Sales"].sum())
+    loss = df[df["Profit"] < 0]
+    out["loss_making"] = {
+        "rows": int(len(loss)),
+        "share_of_rows_percent": round(len(loss) / len(df) * 100, 2) if len(df) else None,
+        "sales": round(float(loss["Sales"].sum()), 2),
+        "total_loss": round(float(loss["Profit"].sum()), 2),
+        "share_of_sales_percent": round(float(loss["Sales"].sum()) / sales_total * 100, 2) if sales_total else None,
+    }
+    bands = pd.cut(df["Discount"], [-0.001, 0.0, 0.05, 0.10, 1.0], labels=["0%", "0-5%", "5-10%", ">10%"])
+    out["profit_by_discount_band"] = (
+        df.groupby(bands, observed=True).agg(rows=("Profit", "size"), sales=("Sales", "sum"), profit=("Profit", "sum"))
+        .round(2).to_dict(orient="index")
+    )
+    out["segment_performance"] = df.groupby("Customer Segment").agg(
+        sales=("Sales", "sum"), profit=("Profit", "sum")).round(2).to_dict(orient="index")
+    if "Ship Mode" in df:
+        out["ship_mode_performance"] = df.groupby("Ship Mode").agg(
+            sales=("Sales", "sum"), profit=("Profit", "sum"), shipping_cost=("Shipping Cost", "sum")
+        ).round(2).to_dict(orient="index")
+    if "Product Sub-Category" in df:
+        sub = df.groupby("Product Sub-Category").agg(sales=("Sales", "sum"), profit=("Profit", "sum")).round(2)
+        out["worst_sub_categories_by_profit"] = sub.nsmallest(5, "profit").to_dict(orient="index")
+        out["best_sub_categories_by_profit"] = sub.nlargest(5, "profit").to_dict(orient="index")
+    out["region_profit"] = df.groupby("Region")["Profit"].sum().round(2).sort_values().to_dict()
+    out["yearly_sales_profit"] = (
+        df.assign(year=df["Order Date"].dt.year.astype(str)).groupby("year")
+        .agg(sales=("Sales", "sum"), profit=("Profit", "sum")).round(2).to_dict(orient="index")
+    )
+    return out
 
 
 def generate_ai_business_insights(df: pd.DataFrame, api_key: str) -> str:
@@ -44,10 +80,15 @@ def generate_ai_business_insights(df: pd.DataFrame, api_key: str) -> str:
     metrics = _summarize(df)
     prompt = (
         "You are a careful retail business analyst. Analyse only the JSON metrics below. "
-        "Write in clear, simple business English with headings: Key Findings, Risks to Check, "
-        "Recommended Actions, Questions for Further Analysis. Give 3-5 specific points. "
-        "Use numbers from the data where useful. Do not invent causes, claim causation, or "
-        "pretend a recommendation has been tested. If evidence is insufficient, say so.\n\n"
+        "Write in clear, simple business English using exactly these headings: Key Findings, "
+        "Risks to Check, Recommended Actions, Questions for Further Analysis. Give 3-5 specific "
+        "points under the first three headings, using numbers from the data where useful. "
+        "Under 'Questions for Further Analysis', write 3-4 questions and answer EACH one "
+        "immediately underneath it in a line starting with 'Answer:'. Base every answer on the "
+        "metrics provided and quote the supporting numbers. If the metrics cannot answer a "
+        "question, write 'Answer: The provided data is not enough to answer this' and say which "
+        "extra data would be needed. Do not invent causes, claim causation, or pretend a "
+        "recommendation has been tested.\n\n"
         "Aggregated dataset metrics:\n" + json.dumps(metrics, ensure_ascii=False, default=str)
     )
     model_name = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
