@@ -14,7 +14,7 @@ import json
 import pandas as pd
 
 # Height (px) to give the charts component in ``components.html``.
-CHARTS_HEIGHT = 820
+CHARTS_HEIGHT = 1190
 
 APP_CSS = """<style>
 .block-container{padding-top:1.2rem;max-width:1400px;}
@@ -150,6 +150,26 @@ def _dimension(df: pd.DataFrame, column: str) -> list:
     ]
 
 
+def _yearly(df: pd.DataFrame) -> list:
+    g = df.assign(year=df["Order Date"].dt.year.astype(str)).groupby("year").agg(
+        sales=("Sales", "sum"), profit=("Profit", "sum")).reset_index().sort_values("year")
+    return [
+        {"name": r["year"], "sales": round(float(r["sales"]), 2), "profit": round(float(r["profit"]), 2)}
+        for _, r in g.iterrows()
+    ]
+
+
+def _heatmap(df: pd.DataFrame) -> dict:
+    sales = df.pivot_table(index="Region", columns="Product Category", values="Sales", aggfunc="sum", fill_value=0)
+    profit = df.pivot_table(index="Region", columns="Product Category", values="Profit", aggfunc="sum", fill_value=0)
+    return {
+        "rows": [str(x) for x in sales.index],
+        "cols": [str(x) for x in sales.columns],
+        "sales": [[round(float(v), 2) for v in row] for row in sales.values.tolist()],
+        "profit": [[round(float(v), 2) for v in row] for row in profit.reindex(index=sales.index, columns=sales.columns, fill_value=0).values.tolist()],
+    }
+
+
 def _chart_payload(df: pd.DataFrame) -> dict:
     products = df.groupby("Product Name").agg(sales=("Sales", "sum"), profit=("Profit", "sum")).reset_index()
 
@@ -175,6 +195,9 @@ def _chart_payload(df: pd.DataFrame) -> dict:
             {"name": r["month"], "sales": round(float(r["sales"]), 2), "profit": round(float(r["profit"]), 2)}
             for _, r in monthly.iterrows()
         ],
+        "yearly": _yearly(df),
+        "subcat": _dimension(df, "Product Sub-Category") if "Product Sub-Category" in df else [],
+        "heat": _heatmap(df),
     }
 
 
@@ -209,6 +232,10 @@ svg{display:block;overflow:visible;}
 svg text{font-family:inherit;}
 .bar-row rect.bar{transition:opacity .15s;}
 .bar-row:hover rect.bar{opacity:.78;}
+.legend{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#374151;min-width:0;}
+.legend div{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.legend i{width:10px;height:10px;border-radius:3px;flex:none;}
+.donut-wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
 .tip{position:fixed;z-index:9;pointer-events:none;background:#111827;color:#fff;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.3);display:none;max-width:260px;}
 .tip b{font-weight:700;}
 </style></head>
@@ -219,10 +246,13 @@ svg text{font-family:inherit;}
 </div>
 <div class="grid">
   <div class="card s2"><div class="ct" id="t-region"></div><div class="cs">All regions</div><div class="chart" id="c-region"></div></div>
-  <div class="card s2"><div class="ct" id="t-category"></div><div class="cs">All product categories</div><div class="chart" id="c-category"></div></div>
-  <div class="card s2"><div class="ct" id="t-segment"></div><div class="cs">All customer segments</div><div class="chart" id="c-segment"></div></div>
+  <div class="card s2"><div class="ct" id="t-category"></div><div class="cs">Share of total (donut)</div><div class="chart" id="c-category"></div></div>
+  <div class="card s2"><div class="ct" id="t-segment"></div><div class="cs">Share of total (donut)</div><div class="chart" id="c-segment"></div></div>
   <div class="card s3"><div class="ct" id="t-products"></div><div class="cs" id="s-products"></div><div class="chart" id="c-products"></div></div>
-  <div class="card s3"><div class="ct" id="t-monthly"></div><div class="cs">Month by month</div><div class="chart" id="c-monthly"></div></div>
+  <div class="card s3"><div class="ct" id="t-monthly"></div><div class="cs">Month by month (area)</div><div class="chart" id="c-monthly"></div></div>
+  <div class="card s2"><div class="ct">Yearly Sales vs Profit</div><div class="cs">Grouped columns</div><div class="chart" id="c-yearly"></div></div>
+  <div class="card s2"><div class="ct">Sub-Category: Sales vs Profit</div><div class="cs">Each dot is a sub-category (scatter)</div><div class="chart" id="c-subcat"></div></div>
+  <div class="card s2"><div class="ct" id="t-heat"></div><div class="cs">Region x Product Category (heatmap)</div><div class="chart" id="c-heat"></div></div>
 </div>
 <div class="tip" id="tip"></div>
 <script>
@@ -343,6 +373,140 @@ function renderLine(host, rows, metric){
   host.appendChild(svg);
 }
 
+
+const PALETTE = ["#4f46e5","#0ea5e9","#f59e0b","#16a34a","#ec4899","#8b5cf6","#14b8a6","#f97316","#64748b"];
+
+function renderDonut(host, rows, metric){
+  host.innerHTML = "";
+  const pos = rows.filter(r => r[metric] > 0).sort((a, b) => b[metric] - a[metric]);
+  const total = pos.reduce((t, r) => t + r[metric], 0);
+  if (!pos.length || !total){ host.textContent = "No positive values to show"; return; }
+  const wrap = document.createElement("div"); wrap.className = "donut-wrap";
+  const size = Math.max(130, Math.min(170, Math.round((host.clientWidth || 360) * 0.46)));
+  const R = size / 2 - 4, r0 = R * 0.6, cx = size / 2, cy = size / 2;
+  const svg = el("svg", {width: size, height: size, viewBox: "0 0 " + size + " " + size});
+  let ang = -Math.PI / 2;
+  const centre = el("text", {x: cx, y: cy - 2, "text-anchor": "middle", "font-size": 15, "font-weight": 700, fill: "#111827"}, cf.format(total));
+  const centreSub = el("text", {x: cx, y: cy + 13, "text-anchor": "middle", "font-size": 10, fill: "#9ca3af"}, "total");
+  pos.forEach((r, i) => {
+    const frac = r[metric] / total, a1 = ang + frac * 2 * Math.PI - (pos.length > 1 ? 0.012 : 0);
+    const large = (a1 - ang) > Math.PI ? 1 : 0;
+    const P = (rad, a) => (cx + rad * Math.cos(a)) + "," + (cy + rad * Math.sin(a));
+    let d;
+    if (pos.length === 1){
+      d = "M" + (cx - R) + "," + cy + " a" + R + "," + R + " 0 1 0 " + (2 * R) + ",0 a" + R + "," + R + " 0 1 0 " + (-2 * R) + ",0 M" + (cx - r0) + "," + cy + " a" + r0 + "," + r0 + " 0 1 1 " + (2 * r0) + ",0 a" + r0 + "," + r0 + " 0 1 1 " + (-2 * r0) + ",0";
+    } else {
+      d = "M" + P(R, ang) + " A" + R + "," + R + " 0 " + large + " 1 " + P(R, a1) + " L" + P(r0, a1) + " A" + r0 + "," + r0 + " 0 " + large + " 0 " + P(r0, ang) + " Z";
+    }
+    const path = el("path", {d: d, fill: PALETTE[i % PALETTE.length], "fill-rule": "evenodd", style: "transition:opacity .15s;cursor:default"});
+    path.addEventListener("mousemove", ev => {
+      path.setAttribute("opacity", 0.8);
+      centre.textContent = (frac * 100).toFixed(1) + "%"; centreSub.textContent = trunc(r.name, 14);
+      showTip(tipHtml(r) + "<br>Share: " + (frac * 100).toFixed(1) + "%", ev);
+    });
+    path.addEventListener("mouseleave", () => { path.setAttribute("opacity", 1); centre.textContent = cf.format(total); centreSub.textContent = "total"; hideTip(); });
+    svg.appendChild(path);
+    ang += frac * 2 * Math.PI;
+  });
+  svg.appendChild(centre); svg.appendChild(centreSub);
+  const legend = document.createElement("div"); legend.className = "legend";
+  pos.forEach((r, i) => {
+    const row = document.createElement("div");
+    row.innerHTML = '<i style="background:' + PALETTE[i % PALETTE.length] + '"></i>' + esc(trunc(r.name, 18)) + ' <b style="margin-left:auto;padding-left:8px">' + (r[metric] / total * 100).toFixed(1) + '%</b>';
+    legend.appendChild(row);
+  });
+  wrap.appendChild(svg); wrap.appendChild(legend); host.appendChild(wrap);
+}
+
+function renderColumns(host, rows){
+  host.innerHTML = "";
+  if (!rows.length){ host.textContent = "No data"; return; }
+  const w = host.clientWidth || 360, h = 260, pad = {l: 46, r: 8, t: 22, b: 26};
+  const svg = el("svg", {width: w, height: h, viewBox: "0 0 " + w + " " + h});
+  const all = rows.flatMap(r => [r.sales, r.profit]);
+  const mx = niceCeil(Math.max(0, ...all)) || 1, mnRaw = Math.min(0, ...all), mn = mnRaw < 0 ? -niceCeil(-mnRaw) : 0;
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const y = v => pad.t + (mx - v) / (mx - mn) * ph;
+  for (let k = 0; k <= 4; k++){
+    const v = mn + (mx - mn) * k / 4, gy = y(v);
+    svg.appendChild(el("line", {x1: pad.l, x2: w - pad.r, y1: gy, y2: gy, stroke: "#eef0f3"}));
+    svg.appendChild(el("text", {x: pad.l - 6, y: gy + 4, "text-anchor": "end", "font-size": 10, fill: "#9ca3af"}, cf.format(v)));
+  }
+  const band = pw / rows.length, bw = Math.min(26, band * 0.34);
+  rows.forEach((r, i) => {
+    const cxm = pad.l + band * (i + 0.5);
+    [["sales", "#4f46e5", -bw - 1], ["profit", "#16a34a", 1]].forEach(([k, col, off]) => {
+      const v = r[k], top = Math.min(y(v), y(0)), hgt = Math.max(1, Math.abs(y(v) - y(0)));
+      const rect = el("rect", {x: cxm + off, y: top, width: bw, height: hgt, rx: 3, fill: v < 0 && k === "profit" ? "#dc2626" : col});
+      rect.addEventListener("mousemove", ev => showTip(tipHtml(r, r.name), ev));
+      rect.addEventListener("mouseleave", hideTip);
+      svg.appendChild(rect);
+    });
+    svg.appendChild(el("text", {x: cxm, y: h - 8, "text-anchor": "middle", "font-size": 11, fill: "#6b7280"}, r.name));
+  });
+  svg.appendChild(el("line", {x1: pad.l, x2: w - pad.r, y1: y(0), y2: y(0), stroke: "#cbd5e1"}));
+  svg.appendChild(el("rect", {x: pad.l, y: 4, width: 9, height: 9, rx: 2, fill: "#4f46e5"}));
+  svg.appendChild(el("text", {x: pad.l + 13, y: 12, "font-size": 11, fill: "#6b7280"}, "Sales"));
+  svg.appendChild(el("rect", {x: pad.l + 62, y: 4, width: 9, height: 9, rx: 2, fill: "#16a34a"}));
+  svg.appendChild(el("text", {x: pad.l + 75, y: 12, "font-size": 11, fill: "#6b7280"}, "Profit"));
+  host.appendChild(svg);
+}
+
+function renderScatter(host, rows){
+  host.innerHTML = "";
+  if (!rows.length){ host.textContent = "No data"; return; }
+  const w = host.clientWidth || 360, h = 260, pad = {l: 46, r: 12, t: 10, b: 32};
+  const svg = el("svg", {width: w, height: h, viewBox: "0 0 " + w + " " + h});
+  const xs = rows.map(r => r.sales), ys = rows.map(r => r.profit);
+  const xmax = niceCeil(Math.max(...xs)) || 1;
+  const ymax = niceCeil(Math.max(0, ...ys)) || 1, ymin = Math.min(0, ...ys) < 0 ? -niceCeil(-Math.min(0, ...ys)) : 0;
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const X = v => pad.l + v / xmax * pw, Y = v => pad.t + (ymax - v) / (ymax - ymin) * ph;
+  for (let k = 0; k <= 4; k++){
+    const v = ymin + (ymax - ymin) * k / 4;
+    svg.appendChild(el("line", {x1: pad.l, x2: w - pad.r, y1: Y(v), y2: Y(v), stroke: "#eef0f3"}));
+    svg.appendChild(el("text", {x: pad.l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 10, fill: "#9ca3af"}, cf.format(v)));
+  }
+  for (let k = 0; k <= 4; k++){
+    const v = xmax * k / 4;
+    svg.appendChild(el("text", {x: X(v), y: h - 16, "text-anchor": k === 0 ? "start" : (k === 4 ? "end" : "middle"), "font-size": 10, fill: "#9ca3af"}, cf.format(v)));
+  }
+  svg.appendChild(el("text", {x: pad.l + pw / 2, y: h - 3, "text-anchor": "middle", "font-size": 10, fill: "#6b7280"}, "Sales"));
+  svg.appendChild(el("line", {x1: pad.l, x2: w - pad.r, y1: Y(0), y2: Y(0), stroke: "#cbd5e1"}));
+  rows.forEach(r => {
+    const c = el("circle", {cx: X(r.sales), cy: Y(r.profit), r: 6, fill: r.profit >= 0 ? "#4f46e5" : "#dc2626", "fill-opacity": 0.7, stroke: "#fff", "stroke-width": 1.5});
+    c.addEventListener("mousemove", ev => { c.setAttribute("r", 8); showTip(tipHtml(r), ev); });
+    c.addEventListener("mouseleave", () => { c.setAttribute("r", 6); hideTip(); });
+    svg.appendChild(c);
+  });
+  host.appendChild(svg);
+}
+
+function renderHeat(host, heat, metric){
+  host.innerHTML = "";
+  if (!heat.rows.length || !heat.cols.length){ host.textContent = "No data"; return; }
+  const M = heat[metric], flat = M.flat(), mx = Math.max(1, ...flat.map(Math.abs));
+  const w = host.clientWidth || 360, rowH = 34, labelW = Math.min(110, Math.max(70, w * 0.26)), headH = 28;
+  const cw = (w - labelW) / heat.cols.length, h = headH + heat.rows.length * rowH;
+  const svg = el("svg", {width: w, height: h, viewBox: "0 0 " + w + " " + h});
+  heat.cols.forEach((c, j) => svg.appendChild(el("text", {x: labelW + cw * (j + 0.5), y: 17, "text-anchor": "middle", "font-size": 11, fill: "#6b7280"}, trunc(c, Math.floor(cw / 6.5)))));
+  heat.rows.forEach((rn, i) => {
+    svg.appendChild(el("text", {x: labelW - 8, y: headH + i * rowH + rowH / 2 + 4, "text-anchor": "end", "font-size": 11, fill: "#374151"}, trunc(rn, Math.floor((labelW - 10) / 6.2))));
+    heat.cols.forEach((cn, j) => {
+      const v = M[i][j], t = Math.min(1, Math.abs(v) / mx);
+      const col = metric === "sales" ? "rgba(79,70,229," + (0.08 + 0.85 * t) + ")" : (v >= 0 ? "rgba(22,163,74," + (0.08 + 0.85 * t) + ")" : "rgba(220,38,38," + (0.08 + 0.85 * t) + ")");
+      const g = el("g", {});
+      const rect = el("rect", {x: labelW + cw * j + 1.5, y: headH + i * rowH + 1.5, width: cw - 3, height: rowH - 3, rx: 5, fill: col});
+      g.appendChild(rect);
+      g.appendChild(el("text", {x: labelW + cw * (j + 0.5), y: headH + i * rowH + rowH / 2 + 4, "text-anchor": "middle", "font-size": 11, "font-weight": 600, fill: t > 0.55 ? "#fff" : "#111827", "pointer-events": "none"}, cf.format(v)));
+      rect.addEventListener("mousemove", ev => showTip("<b>" + esc(rn) + " / " + esc(cn) + "</b><br>" + (metric === "sales" ? "Sales: " : "Profit: ") + nf.format(v), ev));
+      rect.addEventListener("mouseleave", hideTip);
+      svg.appendChild(g);
+    });
+  });
+  host.appendChild(svg);
+}
+
 function byMetric(rows, metric){ return rows.slice().sort((a, b) => b[metric] - a[metric]); }
 
 function render(){
@@ -354,10 +518,14 @@ function render(){
   document.getElementById("s-products").textContent = "Ranked by total " + m;
   document.getElementById("t-monthly").textContent = "Monthly " + M + " Trend";
   renderBars(document.getElementById("c-region"), byMetric(DATA.region, m), m);
-  renderBars(document.getElementById("c-category"), byMetric(DATA.category, m), m);
-  renderBars(document.getElementById("c-segment"), byMetric(DATA.segment, m), m);
+  renderDonut(document.getElementById("c-category"), DATA.category, m);
+  renderDonut(document.getElementById("c-segment"), DATA.segment, m);
   renderBars(document.getElementById("c-products"), DATA.products[m], m);
   renderLine(document.getElementById("c-monthly"), DATA.monthly, m);
+  document.getElementById("t-heat").textContent = M + " Heatmap";
+  renderColumns(document.getElementById("c-yearly"), DATA.yearly);
+  renderScatter(document.getElementById("c-subcat"), DATA.subcat);
+  renderHeat(document.getElementById("c-heat"), DATA.heat, m);
 }
 
 document.getElementById("seg").addEventListener("click", ev => {
