@@ -6,7 +6,7 @@ import streamlit.components.v1 as components
 import pandas as pd
 
 from src.analysis import apply_filters, build_insights, date_preset_range, load_data, load_data_with_quality
-from src.advanced_analytics import (discount_profit_analysis, monthly_growth_analysis, customer_analysis, product_profitability, build_excel_report, build_pdf_report)
+from src.advanced_analytics import (discount_profit_analysis, monthly_growth_analysis, customer_analysis, product_profitability, yearly_growth_analysis, build_excel_report, build_pdf_report)
 import plotly.express as px
 from src.ai_insights import generate_ai_business_insights
 from src.ai_chat import ask_data_analyst
@@ -214,6 +214,7 @@ st.markdown(
 
 discount_df = discount_profit_analysis(data)
 growth_df = monthly_growth_analysis(data)
+yearly_df = yearly_growth_analysis(data)
 customer_df, customer_mix, customer_summary = customer_analysis(data)
 product_df = product_profitability(data)
 
@@ -267,6 +268,19 @@ with tab_growth:
     growth_table = growth_df.copy()
     growth_table["Month"] = growth_table["Month"].dt.strftime("%b %Y")
     st.dataframe(growth_table, use_container_width=True, hide_index=True)
+
+    st.subheader("Year-over-year performance")
+    if len(yearly_df) >= 2:
+        yearly_chart = px.bar(
+            yearly_df, x="Year", y=["Sales", "Profit"], barmode="group",
+            title="Annual sales and profit comparison",
+            color_discrete_sequence=["#4f46e5", "#10b981"],
+        )
+        yearly_chart.update_layout(template="plotly_white", legend_title_text="", margin=dict(l=10,r=10,t=55,b=10))
+        st.plotly_chart(yearly_chart, use_container_width=True)
+        st.dataframe(yearly_df, use_container_width=True, hide_index=True)
+    else:
+        st.info("At least two years of selected data are needed for year-over-year growth.")
 
 with tab_customer:
     st.subheader("Customer purchase behaviour")
