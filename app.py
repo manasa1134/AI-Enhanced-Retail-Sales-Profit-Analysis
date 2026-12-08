@@ -180,7 +180,7 @@ st.caption("These insights are calculated directly from the filtered dataset.")
 st.markdown(ui.section_header_html("🔮", "Three-Month Sales Forecast"), unsafe_allow_html=True)
 st.write(
     "Random Forest baseline using the currently filtered data. Forecast values are educational estimates, "
-    "not guaranteed predictions; select a date range with at least 18 months of usable history."
+    "not guaranteed predictions; the model needs roughly 30 months of monthly history for its lag features."
 )
 if st.button("Generate forecast"):
     try:
